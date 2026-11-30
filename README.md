@@ -1,5 +1,5 @@
 # Nexus VR
 
-Página inicial para solicitar acesso à câmera traseira e ao giroscópio. Toque no botão para iniciar e permita o acesso quando o navegador solicitar. O vídeo é exibido na tela e os valores de orientação aparecem na parte inferior quando disponíveis.
+Página simples com câmera traseira, orientação do dispositivo e rastreamento de mãos. Toque no botão e permita o acesso solicitado; mostre as mãos à câmera para ver seus pontos na tela. Não há jogo.
 
-O acesso à câmera exige HTTPS ou localhost. A disponibilidade e a solicitação de permissão do giroscópio dependem do navegador e do dispositivo. Não é solicitado acesso ao microfone.
+A câmera exige HTTPS ou localhost. O giroscópio depende do navegador e dispositivo. O rastreamento usa MediaPipe Hands, cujos arquivos são carregados pela internet; o processamento dos quadros ocorre no navegador. Não é solicitado acesso ao microfone.
