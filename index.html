@@ -8,6 +8,7 @@
   * { margin:0; padding:0; box-sizing:border-box; }
   html, body { width:100%; height:100%; overflow:hidden; background:#000; font-family:system-ui, sans-serif; color:#fff; }
   #video { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
+  #hands { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; }
   #start { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:24px; text-align:center; }
   #start.hidden { display:none; }
   h1 { font-size:26px; }
@@ -21,16 +22,18 @@
 <body>
 
 <video id="video" playsinline muted autoplay></video>
+<canvas id="hands"></canvas>
 
 <div id="start">
   <h1>📷 Câmera + 🧭 Giroscópio</h1>
-  <p>Este site pede apenas a permissão da câmera e do giroscópio.</p>
+  <p>Este site pede apenas a permissão da câmera e do giroscópio e rastreia suas mãos.</p>
   <button id="btn">Permitir câmera e giroscópio</button>
   <div id="error"></div>
 </div>
 
-<div id="info">α: <span id="a">-</span> · β: <span id="b">-</span> · γ: <span id="g">-</span></div>
+<div id="info">α: <span id="a">-</span> · β: <span id="b">-</span> · γ: <span id="g">-</span><br><span id="hand-status">Rastreamento de mãos iniciando…</span></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
 <script>
 const video = document.getElementById('video');
 const btn = document.getElementById('btn');
@@ -38,6 +41,59 @@ const start = document.getElementById('start');
 const error = document.getElementById('error');
 const info = document.getElementById('info');
 let listening = false;
+const canvas = document.getElementById('hands');
+const ctx = canvas.getContext('2d');
+const handStatus = document.getElementById('hand-status');
+const edges = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],
+  [13,17],[0,17],[17,18],[18,19],[19,20]];
+
+async function startHands() {
+  if (typeof Hands === 'undefined') {
+    handStatus.textContent = 'Rastreamento de mãos indisponível. Verifique sua conexão.';
+    return;
+  }
+  try {
+    const hands = new Hands({locateFile: file =>
+      'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/' + file});
+    hands.setOptions({maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5});
+    hands.onResults(results => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const landmarks = results.multiHandLandmarks || [];
+      handStatus.textContent = landmarks.length ? 'Mãos detectadas: ' + landmarks.length : 'Mostre a mão para a câmera traseira.';
+      // Match the video's object-fit: cover crop.
+      const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+      const width = video.videoWidth * scale, height = video.videoHeight * scale;
+      const point = p => [(canvas.width - width) / 2 + p.x * width, (canvas.height - height) / 2 + p.y * height];
+      ctx.strokeStyle = '#00ddff'; ctx.fillStyle = '#fff'; ctx.lineWidth = 3;
+      for (const hand of landmarks) {
+        for (const [a, b] of edges) {
+          const [x1, y1] = point(hand[a]), [x2, y2] = point(hand[b]);
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        }
+        for (const p of hand) {
+          const [x, y] = point(p);
+          ctx.beginPath(); ctx.arc(x, y, 4, 0, 2 * Math.PI); ctx.fill();
+        }
+      }
+    });
+    async function frame() {
+      if (!video.srcObject || !video.srcObject.active) return;
+      try {
+        if (video.readyState >= 2 && video.videoWidth) await hands.send({image: video});
+        requestAnimationFrame(frame);
+      } catch (err) {
+        handStatus.textContent = 'Não foi possível iniciar o rastreamento de mãos.';
+        console.error(err);
+      }
+    }
+    frame();
+  } catch (err) {
+    handStatus.textContent = 'Não foi possível iniciar o rastreamento de mãos.';
+    console.error(err);
+  }
+}
 
 btn.addEventListener('click', async () => {
   error.textContent = '';
@@ -57,6 +113,7 @@ btn.addEventListener('click', async () => {
     video.style.display = 'block';
     info.style.display = 'block';
     start.classList.add('hidden');
+    startHands();
     if (gyroResult.status === 'fulfilled' && gyroResult.value === 'granted') {
       if (!listening) {
         window.addEventListener('deviceorientation', e => {
@@ -67,7 +124,7 @@ btn.addEventListener('click', async () => {
         listening = true;
       }
     } else {
-      info.textContent = 'Giroscópio não disponível ou permissão negada.';
+      document.getElementById('a').textContent = 'indisponível';
     }
   } catch (err) {
     error.textContent = 'Câmera indisponível: ' + (err.message || 'verifique as permissões.');
